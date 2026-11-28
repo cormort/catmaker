@@ -23,7 +23,7 @@ $("themeBtn").onclick = () => {
   $("themeBtn").textContent = dark ? "☀️" : "🌙";
 };
 $("overlay").addEventListener("click", (e) => {
-  if (e.target === $("overlay")) hideSheet();
+  if (e.target === $("overlay") && petData.initialized) hideSheet();
 });
 function updateAudioUI() {
   const audioBtn = $("audioBtn");
@@ -169,10 +169,13 @@ window.addEventListener("hashchange", route);
     themeBtnEl.textContent = savedTheme === "dark" ? "☀️" : "🌙";
   }
   startLife();
-  if (petData.initialized) syncGrowthStages();
-  else setTimeout(showStarterSetup, 180);
   await subjectsReady; // 學院頁需要學科表
-  route();
+  if (petData.initialized) {
+    syncGrowthStages();
+    route();
+  } else {
+    showStarterSetup();
+  }
   if ("serviceWorker" in navigator && location.protocol !== "file:")
     navigator.serviceWorker.register("./sw.js").catch(() => {});
 })();

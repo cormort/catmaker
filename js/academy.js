@@ -176,20 +176,19 @@ export function openMistakeExport() {
     }
   });
 }
-export function openMistakeImport() {
+export function openMistakeImport(initialText = "", errorMsg = "") {
   showSheet(
     "📥 匯入錯題本",
     `<p class="unit-hint">貼上之前匯出的內容（或是選擇 .json 檔），匯入的題目會和現有錯題合併。</p>
-     <textarea class="mistake-io" id="mistakeImportText" placeholder='{"app":"meowdoku","kind":"mistakes","mistakes":[...]}'></textarea>
+     <textarea class="mistake-io" id="mistakeImportText" placeholder='{"app":"meowdoku","kind":"mistakes","mistakes":[...]}'>${escapeHtml(initialText)}</textarea>
      <input type="file" id="mistakeImportFile" accept=".json,application/json" style="margin-top:8px; width:100%;">
-     <p class="unit-hint" id="mistakeImportMsg"></p>`,
+     <p class="unit-hint" id="mistakeImportMsg">${errorMsg ? `⚠️ ${escapeHtml(errorMsg)}` : ""}</p>`,
     "匯入並合併",
     () => {
       const text = document.getElementById("mistakeImportText")?.value || "";
       const res = importMistakes(text, loadMistakes());
-      const msg = document.getElementById("mistakeImportMsg");
       if (res.error) {
-        if (msg) msg.textContent = `⚠️ ${res.error}`;
+        openMistakeImport(text, res.error);
         return;
       }
       saveMistakes(res.list);
@@ -300,7 +299,7 @@ export function academyPageHtml(key = activePetKey()) {
             <div class="stat-meter-fill" style="width:${progressPercent}%; background:${sub.color};"></div>
           </div>
           <button class="academy-action-btn" data-start-quiz="${sub.id}"${enough ? "" : " disabled"}>
-            ${enough ? `${tInfo.label}${pub ? `・${pub}` : ""} 排課測驗（${pool} 題池・耗 15⚡）` : `${tInfo.label} 此範圍尚無題目`}
+            ${enough ? `${tInfo.label}${pub ? `・${pub}` : ""} 排課測驗（${pool} 題池・自由練習）` : `${tInfo.label} 此範圍尚無題目`}
           </button>
         </div>
       `;
@@ -312,8 +311,8 @@ export function academyPageHtml(key = activePetKey()) {
     ${petQuickStatusBarHtml(key)}
     <div class="academy-panel">
       <div class="academy-hero">
-        <b>🎓 貓咪導師學院開課中！</b><br>
-        替 <b>${escapeHtml(name)}</b> 排定五大學科隨堂測驗（每輪 ${subList[0]?.roundSize || 3} 題），選好你的冊次與版本，合格即可增加學科能力、賺取 <b>高額金幣 🪙</b> 與稀有掉落物！
+        <b>🎓 貓咪導師學院自由練習中！</b><br>
+        替 <b>${escapeHtml(name)}</b> 練習五大學科隨堂測驗（每輪 ${subList[0]?.roundSize || 3} 題），選好冊次與版本，完成可獲得貓咪零食與稀有掉落物（金幣與能力成長請到「📅 排行程」上課）！
       </div>
       ${picker}
       <div class="academy-grid">
@@ -549,7 +548,7 @@ export function handleQuizAnswer(selectedIndex) {
     // 答錯就收進錯題本（同一題只留最新一次）
     saveMistakes(
       recordMistake(loadMistakes(), {
-        subjectId: currentQuizState.subjectId,
+        subjectId: q.examSubject || currentQuizState.subjectId,
         questionId: q.id,
         term: currentQuizState.term || "",
         publisher: currentQuizState.publisher || "",
@@ -668,9 +667,7 @@ function finishQuizSession() {
         答對 ${res.correctCount} / ${res.totalCount} 題 · 得分 ${res.score} 分
       </div>
       <div style="font-size:0.78rem; color:var(--muted);">
-        ${examState ? `📝 ${escapeHtml(examState.name)}` : quizTermUsed ? `📶 ${termInfo(quizTermUsed)?.full || ""}` : "📝 錯題複習"}${quizPublisherUsed ? `・${quizPublisherUsed}版` : quizTermUsed && !examState ? "・不限版本" : ""}${
-          res.rewardMul !== 1 ? `（獎勵 ×${res.rewardMul}）` : ""
-        }
+        ${examState ? `📝 ${escapeHtml(examState.name)}` : quizTermUsed ? `📶 ${termInfo(quizTermUsed)?.full || ""}` : "📝 錯題複習"}${quizPublisherUsed ? `・${quizPublisherUsed}版` : quizTermUsed && !examState ? "・不限版本" : ""}
       </div>
       ${res.dropItem ? `<div class="quiz-rewards-row"><span class="quiz-reward-pill" style="color:#b45309;">${res.dropItem.name} ×${res.dropItem.qty}</span></div>` : ""}
       <div style="font-size:0.72rem; color:var(--muted); line-height:1.4;">

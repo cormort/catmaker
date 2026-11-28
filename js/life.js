@@ -145,7 +145,7 @@ function catEl() {
 function catXPercent() {
   const stage = $("petRoomStage"),
     x = parseFloat(catEl()?.style.getPropertyValue("--cat-x")) || 0;
-  return stage ? 50 + (x / stage.clientWidth) * 100 : 50;
+  return stage && stage.clientWidth ? 50 + (x / stage.clientWidth) * 100 : 50;
 }
 function animate(cls, ms = 900) {
   const el = catEl();
@@ -185,10 +185,12 @@ function doBehavior() {
   if (s.sick) {
     // 生病時大多趴著，偶爾打噴嚏
     const ill = sickInfo();
+    if (!ill) return;
     setRoomCatPose("sleep", null, "pet-sleep");
     if (Math.random() < 0.5) {
       spawnRoomHeart(catXPercent(), 55, ill.icon);
-      say(ill.id === "cold" || ill.id === "fever" ? "哈啾！" : "嗚…不舒服…");
+      const sickId = s.sick.id;
+      say(sickId === "cold" || sickId === "fever" ? "哈啾！" : "嗚…不舒服…");
     }
     return;
   }
@@ -906,6 +908,8 @@ function tick() {
   if (!activeEvent && !petStatus(activePetKey()).sick && Math.random() < 0.2) startEvent();
   else doBehavior();
 }
+let lifeTimer = null;
 export function startLife() {
-  setInterval(tick, TICK_MS);
+  if (lifeTimer) return;
+  lifeTimer = setInterval(tick, TICK_MS);
 }

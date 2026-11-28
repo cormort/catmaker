@@ -1,7 +1,7 @@
 /* 貓咪夢工廠 Service Worker：App Shell + 離線可玩。
  * 同源資源採網路優先、離線退回快取。 */
 const PREFIX='catmaker'; // 跟同網域的 meowdoku 分開，免得互刪快取
-const SHELL=`${PREFIX}-shell-v64`;
+const SHELL=`${PREFIX}-shell-v65`;
 const APP_SHELL=[
   './',
   './index.html',
@@ -13,6 +13,8 @@ const APP_SHELL=[
   './js/academy.js',
   './js/shop.js',
   './js/quiz.js',
+  './js/raise.js',
+  './js/schedule.js',
   './js/life.js',
   './js/trip.js',
   './js/story.js',
@@ -263,6 +265,7 @@ const APP_SHELL=[
   './quizzes/science.json',
   './quizzes/social.json',
   './quizzes/english.json',
+  './quizzes/units.json',
   './audio.js',
   './manifest.webmanifest',
   './icons/cats.webp',
@@ -274,6 +277,15 @@ const APP_SHELL=[
   './icons/room/litter_box.webp',
   './icons/room/teaser_wand.webp',
   './icons/room/poop_clump.webp',
+  './icons/room/gacha_machine.webp',
+  './icons/room/gacha_capsule_ssr.webp',
+  './icons/room/furniture_cat_tree.webp',
+  './icons/room/furniture_kotatsu.webp',
+  './icons/room/wallpaper_tatami.webp',
+  './icons/room/costume_wizard.webp',
+  './icons/room/costume_royal.webp',
+  './icons/room/costume_detective.webp',
+  './icons/room/costume_sailor.webp',
   './icons/room/cat_idle.webp',
   './icons/room/cat_pet.webp',
   './icons/room/cat_play.webp',

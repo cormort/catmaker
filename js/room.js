@@ -103,6 +103,7 @@ export function setRoomCatPose(pose, text, animClass = "pet-bounce", holdMs) {
 }
 export let roomLitterClumps = 2;
 export let roomToolMode = "pet"; // "pet" | "wand" | "litter" | "rest"
+let litterRefillTimer = null;
 
 export function renderRoomLitter() {
   const container = $("roomLitterClumps");
@@ -139,6 +140,7 @@ export function renderRoomLitter() {
 
 // 貓咪自己上廁所（最多 3 坨）
 export function addLitterClump() {
+  clearTimeout(litterRefillTimer);
   roomLitterClumps = Math.min(3, roomLitterClumps + 1);
   renderRoomLitter();
 }
@@ -191,7 +193,8 @@ export function scoopLitterClump(clumpEl) {
         i * 140,
       );
     }
-    setTimeout(() => {
+    clearTimeout(litterRefillTimer);
+    litterRefillTimer = setTimeout(() => {
       if (roomLitterClumps === 0) {
         roomLitterClumps = 2;
         renderRoomLitter();
@@ -253,31 +256,42 @@ export function bindRoomStageInteractions() {
   stage.dataset.boundWand = "true";
 
   let lastJingleTime = 0;
+  let wandRafId = 0;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
 
   stage.addEventListener("pointermove", (e) => {
     if (roomToolMode !== "wand") return;
-    const follower = $("roomWandFollower");
-    if (!follower) return;
-    const rect = stage.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    follower.style.transform = `translate(${x - 42}px, ${y - 42}px)`;
-
-    const catImg = $("roomCatImg");
-    if (catImg) {
-      const catRect = catImg.getBoundingClientRect();
-      const catCenterX = catRect.left - rect.left + catRect.width / 2;
-      const deltaX = (x - catCenterX) / 20;
-      const clampedDeltaX = Math.max(-10, Math.min(10, deltaX));
-      catImg.style.transform = `translateX(${clampedDeltaX}px) rotate(${clampedDeltaX * 0.35}deg)`;
-    }
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
 
     const now = Date.now();
     if (now - lastJingleTime > 900) {
       lastJingleTime = now;
       audio.playJingle();
     }
+
+    if (wandRafId) return;
+    wandRafId = requestAnimationFrame(() => {
+      wandRafId = 0;
+      if (roomToolMode !== "wand") return;
+      const follower = $("roomWandFollower");
+      if (!follower) return;
+      const rect = stage.getBoundingClientRect();
+      const x = lastPointerX - rect.left;
+      const y = lastPointerY - rect.top;
+
+      follower.style.transform = `translate(${x - 42}px, ${y - 42}px)`;
+
+      const catImg = $("roomCatImg");
+      if (catImg) {
+        const catRect = catImg.getBoundingClientRect();
+        const catCenterX = catRect.left - rect.left + catRect.width / 2;
+        const deltaX = (x - catCenterX) / 20;
+        const clampedDeltaX = Math.max(-10, Math.min(10, deltaX));
+        catImg.style.transform = `translateX(${clampedDeltaX}px) rotate(${clampedDeltaX * 0.35}deg)`;
+      }
+    });
   });
 
   stage.addEventListener("pointerleave", () => {
@@ -449,16 +463,76 @@ export function captureRoomPhoto() {
     const avH = 340;
     const avX = fx + 90;
     const avY = fy + fh - avH - 45;
-    const layers = heroBox.querySelectorAll(".av-img");
+    const offSize = 512;
+    const offCanvas = document.createElement("canvas");
+    offCanvas.width = offSize;
+    offCanvas.height = offSize;
+    const offCtx = offCanvas.getContext("2d");
+    const tintCanvas = document.createElement("canvas");
+    tintCanvas.width = offSize;
+    tintCanvas.height = offSize;
+    const tintCtx = tintCanvas.getContext("2d");
+
+    for (const layer of heroBox.querySelectorAll(".av-layer")) {
+      const img = layer.querySelector(".av-img");
+      if (!img || !img.complete || img.naturalWidth === 0) continue;
+      const tintEl = layer.querySelector(".av-tint");
+
+      offCtx.save();
+      // Apply head clip-path if present (e.g., "polygon(0 0,100% 0,100% 40.43%,0 40.43%)")
+      const clipStr = img.style.clipPath || "";
+      const clipMatch = clipStr.match(/100%\s+([\d.]+)%/);
+      if (clipMatch) {
+        const clipH = (parseFloat(clipMatch[1]) / 100) * offSize;
+        offCtx.beginPath();
+        offCtx.rect(0, 0, offSize, clipH);
+        offCtx.clip();
+      }
+
+      // Apply layer transform (translate + scale around transformOrigin) if present
+      const tf = layer.style.transform || "";
+      const trMatch = tf.match(/translate\(([-\d.]+)%,\s*([-\d.]+)%\)/);
+      const scMatch = tf.match(/scale\(([-\d.]+),\s*([-\d.]+)\)/);
+      if (trMatch || scMatch) {
+        const originParts = (layer.style.transformOrigin || "50% 50%").split(/\s+/);
+        const ox = (parseFloat(originParts[0]) || 50) / 100 * offSize;
+        const oy = (parseFloat(originParts[1]) || 50) / 100 * offSize;
+        const dx = trMatch ? (parseFloat(trMatch[1]) / 100) * offSize : 0;
+        const dy = trMatch ? (parseFloat(trMatch[2]) / 100) * offSize : 0;
+        const sx = scMatch ? parseFloat(scMatch[1]) : 1;
+        const sy = scMatch ? parseFloat(scMatch[2]) : 1;
+        offCtx.translate(dx + ox, dy + oy);
+        offCtx.scale(sx, sy);
+        offCtx.translate(-ox, -oy);
+      }
+
+      if (img.style.filter) offCtx.filter = img.style.filter;
+
+      if (tintEl && tintEl.style.background) {
+        tintCtx.clearRect(0, 0, offSize, offSize);
+        tintCtx.globalCompositeOperation = "source-over";
+        tintCtx.drawImage(img, 0, 0, offSize, offSize);
+        tintCtx.globalCompositeOperation = "source-in";
+        tintCtx.fillStyle = tintEl.style.background;
+        tintCtx.fillRect(0, 0, offSize, offSize);
+
+        offCtx.drawImage(img, 0, 0, offSize, offSize);
+        offCtx.save();
+        offCtx.globalCompositeOperation = "multiply";
+        offCtx.globalAlpha = parseFloat(tintEl.style.opacity || "1");
+        offCtx.drawImage(tintCanvas, 0, 0, offSize, offSize);
+        offCtx.restore();
+      } else {
+        offCtx.drawImage(img, 0, 0, offSize, offSize);
+      }
+      offCtx.restore();
+    }
+
     ctx.save();
     ctx.shadowColor = "rgba(45, 25, 10, 0.2)";
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 8;
-    for (const img of layers) {
-      if (img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, avX, avY, avW, avH);
-      }
-    }
+    ctx.drawImage(offCanvas, avX, avY, avW, avH);
     ctx.restore();
   }
 
@@ -571,7 +645,7 @@ export function captureRoomPhoto() {
 
   ctx.fillStyle = "#9333ea";
   ctx.font = "italic 700 20px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("Meowdoku Memories 🐾", cw - 52, 890);
+  ctx.fillText("Catmaker Memories 🐾", cw - 52, 890);
 
   const dataUrl = canvas.toDataURL("image/png");
   setTimeout(() => showPhotoSheet(dataUrl), 200);
@@ -584,7 +658,7 @@ function showPhotoSheet(dataUrl) {
         <img src="${dataUrl}" class="photo-preview-img" alt="貓咪生活照">
       </div>
       <div class="photo-actions-row">
-        <a href="${dataUrl}" download="meowdoku_cat_${Date.now()}.png" class="photo-action-btn primary" id="btnDownloadPhoto">💾 下載相片</a>
+        <a href="${dataUrl}" download="catmaker_cat_${Date.now()}.png" class="photo-action-btn primary" id="btnDownloadPhoto">💾 下載相片</a>
         <button class="photo-action-btn" id="btnSharePhoto">📲 分享紀念照</button>
         <button class="photo-action-btn" id="btnClosePhoto">返回客廳</button>
       </div>
@@ -592,11 +666,10 @@ function showPhotoSheet(dataUrl) {
   `;
   showSheet("📸 貓咪生活照留念", body, "完成");
 
-  $("btnClosePhoto")?.addEventListener("click", () => showPetHome());
   $("btnSharePhoto")?.addEventListener("click", async () => {
     try {
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], "meowdoku_cat.png", { type: "image/png" });
+      const file = new File([blob], "catmaker_cat.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           title: "貓咪生活紀念照",
@@ -606,13 +679,13 @@ function showPhotoSheet(dataUrl) {
       } else {
         const link = document.createElement("a");
         link.href = dataUrl;
-        link.download = `meowdoku_cat_${Date.now()}.png`;
+        link.download = `catmaker_cat_${Date.now()}.png`;
         link.click();
       }
     } catch {
       const link = document.createElement("a");
       link.href = dataUrl;
-      link.download = `meowdoku_cat_${Date.now()}.png`;
+      link.download = `catmaker_cat_${Date.now()}.png`;
       link.click();
     }
   });

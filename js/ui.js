@@ -11,8 +11,7 @@ export const LS = {
   skin: "meowdoku.skin",
   pet: "meowdoku.pet",
 };
-export function localDay() {
-  const d = new Date();
+export function localDay(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 export function escapeHtml(value) {
@@ -23,7 +22,6 @@ export function escapeHtml(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 }
-let skinAudioContext = null;
 export function showSheet(title, bodyHtml, primaryLabel, primaryFn, secondaryLabel = "", secondaryFn = null) {
   $("overlayTitle").textContent = title;
   $("overlayBody").innerHTML = bodyHtml;
@@ -49,16 +47,8 @@ export function hideSheet() {
 }
 export function getSkinAudioContext() {
   if (!audio.sfxEnabled) return null;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  if (!skinAudioContext)
-    try {
-      skinAudioContext = new AC();
-    } catch {
-      return null;
-    }
-  if (skinAudioContext.state === "suspended") skinAudioContext.resume().catch(() => {});
-  return skinAudioContext;
+  audio.init();
+  return audio.ctx || null;
 }
 function playSkinTone({
   frequency = 440,
@@ -84,28 +74,9 @@ function playSkinTone({
   );
   g.gain.exponentialRampToValueAtTime(0.0001, end);
   o.connect(g);
-  g.connect(c.destination);
+  g.connect(audio.sfxGain || c.destination);
   o.start(start);
   o.stop(end + 0.02);
-}
-export function playSkinLaunchSound() {
-  playSkinTone({ frequency: 280, endFrequency: 620, duration: 0.16, volume: 0.032 });
-  playSkinTone({
-    frequency: 520,
-    endFrequency: 860,
-    duration: 0.11,
-    volume: 0.018,
-    type: "triangle",
-    delay: 0.045,
-  });
-}
-export function playSkinTrailSound(p) {
-  playSkinTone({
-    frequency: 620 + p * 280,
-    endFrequency: (620 + p * 280) * 1.08,
-    duration: 0.045,
-    volume: 0.008,
-  });
 }
 export function playSkinArrivalSound() {
   playSkinTone({ frequency: 523.25, endFrequency: 659.25, duration: 0.17, volume: 0.03 });

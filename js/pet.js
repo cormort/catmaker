@@ -197,7 +197,18 @@ export function earnedTitles(key = activePetKey()) {
   if (aff >= 250) titles.push("心靈相通");
   if (aff >= 470) titles.push("永恆羈絆");
   if (mood >= 90) titles.push("幸福滿滿");
+  for (const t of petData.unlockedTitles || []) {
+    if (t && !titles.includes(t)) titles.push(t);
+  }
   return titles.length ? titles : ["初來乍到"];
+}
+export function unlockTitle(title) {
+  if (!title) return;
+  petData.unlockedTitles = Array.isArray(petData.unlockedTitles) ? petData.unlockedTitles : [];
+  if (!petData.unlockedTitles.includes(title)) {
+    petData.unlockedTitles.push(title);
+    savePetData();
+  }
 }
 export function primaryTitle(key = activePetKey()) {
   const list = earnedTitles(key),
@@ -235,6 +246,7 @@ function defaultPetData() {
     anniversaries: {},
     petView: "home",
     equippedTitles: {},
+    unlockedTitles: [],
     reminderSeen: {},
     unlockedCostumes: ["default"],
     equippedCostumes: {},
@@ -274,6 +286,7 @@ function loadPetData() {
       d.anniversaries = { ...(raw.anniversaries || {}) };
       d.petView = raw.petView || "home";
       d.equippedTitles = { ...(raw.equippedTitles || {}) };
+      d.unlockedTitles = [...new Set(Array.isArray(raw.unlockedTitles) ? raw.unlockedTitles : [])];
       d.reminderSeen = { ...(raw.reminderSeen || {}) };
       d.unlockedCostumes = [...(raw.unlockedCostumes || ["default"])];
       if (!d.unlockedCostumes.includes("default")) d.unlockedCostumes.unshift("default");
@@ -416,7 +429,7 @@ export function updatePetHeroStats(key = activePetKey()) {
   const moodVal = document.querySelector(".mood-val");
   if (moodVal) moodVal.textContent = `心情 ${petMoodValue(key)}/100`;
   const nameLvl = document.querySelector(".pet-name-title");
-  if (nameLvl) nameLvl.textContent = `${escapeHtml(petName(key))}　Lv.${level}`;
+  if (nameLvl) nameLvl.textContent = `${petName(key)}　Lv.${level}`;
 }
 function isUnlocked(key) {
   return petData.unlocked.includes(String(key));
@@ -449,7 +462,9 @@ export function showStarterSetup() {
     petData.anniversaries[selected] = localDay();
     petData.petView = "home";
     savePetData();
+    $("overlayBody").onclick = null;
     hideSheet();
+    audio.setScene("room");
     showPetHome();
   };
   $("overlaySecondary").style.display = "none";
@@ -846,7 +861,7 @@ function claimEventMission(id) {
   const event = activeFestival(),
     key = eventKey(),
     mission = EVENT_MISSIONS.find((m) => m.id === id);
-  if (!event || !mission || !missionDone(m) || petData.eventClaims[`${key}:${id}`]) return;
+  if (!event || !mission || !missionDone(mission) || petData.eventClaims[`${key}:${id}`]) return;
   petData.eventClaims[`${key}:${id}`] = true;
   if (id === "wins") petData.food.fish = (petData.food.fish || 0) + 2;
   if (id === "hard") petData.food.tuna = (petData.food.tuna || 0) + 1;
@@ -902,14 +917,26 @@ function eventPageHtml(key) {
   return `${petSubnavHtml("events")}<div class="event-panel"><div class="event-hero"><span class="event-hero-icon">${event.icon}</span><span><b>${event.name}活動</b><small>完成全部任務即可永久收藏「${event.name}服裝」。${complete ? "服裝已解鎖，可於下方手動切換。" : ""}</small></span></div><div class="event-missions">${missions}</div>${costumeCollectionHtml(key)}</div>`;
 }
 function titleWallHtml(key) {
-  const unlocked = new Set(earnedTitles(key)),
+  const earned = earnedTitles(key),
+    unlocked = new Set(earned),
+    ruleNames = new Set(TITLE_RULES.map((r) => r.name)),
+    specialTitles = (petData.unlockedTitles || []).filter((t) => !ruleNames.has(t)),
+    totalRules = TITLE_RULES.length + specialTitles.length,
+    unlockedCount = TITLE_RULES.filter((r) => unlocked.has(r.name)).length + specialTitles.length,
     cards = TITLE_RULES.map((rule, i) => {
       const value = Math.min(rule.value(key), rule.target),
         done = value >= rule.target,
         percent = Math.min(100, (value / rule.target) * 100);
       return `<div class="title-card ${done ? "unlocked" : "locked"}"><span class="title-medal">${done ? ["🏅", "🎖️", "🏆", "🌟"][i % 4] : "🔒"}</span><span><b>${rule.name}</b><small>${rule.label}<br>${value}/${rule.target}</small></span><span class="wall-progress"><i style="--p:${percent}%"></i></span>${done ? `<button class="title-equip" data-equip-title="${escapeHtml(rule.name)}" ${primaryTitle(key) === rule.name ? "disabled" : ""}>${primaryTitle(key) === rule.name ? "✓ 裝備中" : "裝備稱號"}</button>${primaryTitle(key) === rule.name ? '<span class="equipped-mark">使用中</span>' : ""}` : ""}</div>`;
-    }).join("");
-  return `${petSubnavHtml("titles")}<div class="title-wall-summary"><div class="title-wall-stat"><b>${unlocked.size}</b><small>已解鎖稱號</small></div><div class="title-wall-stat"><b>${TITLE_RULES.length - unlocked.size}</b><small>待解鎖</small></div><div class="title-wall-stat"><b>${Math.round((unlocked.size / TITLE_RULES.length) * 100)}%</b><small>完成度</small></div></div><div class="title-wall">${cards}</div>`;
+    })
+      .concat(
+        specialTitles.map(
+          (name) =>
+            `<div class="title-card unlocked"><span class="title-medal">🌟</span><span><b>${escapeHtml(name)}</b><small>限定解鎖稱號<br>1/1</small></span><span class="wall-progress"><i style="--p:100%"></i></span><button class="title-equip" data-equip-title="${escapeHtml(name)}" ${primaryTitle(key) === name ? "disabled" : ""}>${primaryTitle(key) === name ? "✓ 裝備中" : "裝備稱號"}</button>${primaryTitle(key) === name ? '<span class="equipped-mark">使用中</span>' : ""}</div>`,
+        ),
+      )
+      .join("");
+  return `${petSubnavHtml("titles")}<div class="title-wall-summary"><div class="title-wall-stat"><b>${unlockedCount}</b><small>已解鎖稱號</small></div><div class="title-wall-stat"><b>${totalRules - unlockedCount}</b><small>待解鎖</small></div><div class="title-wall-stat"><b>${Math.round((unlockedCount / totalRules) * 100)}%</b><small>完成度</small></div></div><div class="title-wall">${cards}</div>`;
 }
 function datesHtml(key) {
   const birthday = petData.birthdays[key] || "",
@@ -934,7 +961,6 @@ export function setPetView(view) {
   savePetData();
   showPetHome();
 }
-window.setPetView = setPetView;
 function savePetDates() {
   const key = activePetKey(),
     birthday = $("petBirthday")?.value || "",
@@ -1001,6 +1027,7 @@ export function recordStoryEvent(type, n = 1) {
       data.affection = data.affection || {};
       data.affection[k] = (data.affection[k] || 0) + (completed.reward.affection || 0);
     }
+    if (completed.reward?.title) unlockTitle(completed.reward.title);
     savePetData();
     return { story, completed };
   }
@@ -1093,12 +1120,14 @@ function handleTalkChoice(id) {
   if (!c) return;
   const key = activePetKey();
   const data = petData;
+  const beforeStage = growthStage(petAffection(key)).index;
   data.mood = data.mood || {};
   data.affection = data.affection || {};
-  data.mood[key] = Math.min(100, (data.mood[key] || 0) + (c.mood || 0));
+  data.mood[key] = Math.min(100, petMoodValue(key) + (c.mood || 0));
   data.affection[key] = (data.affection[key] || 0) + (c.affection || 0);
   if (c.buff) data.studyBuff = { until: Date.now() + STUDY_BUFF_MINUTES * 60000 };
   savePetData();
+  checkGrowthUpgrade(key, beforeStage);
   audio.playPurr?.();
   showPetHome();
   showSheet(
@@ -1116,10 +1145,10 @@ export function studyBuff() {
 // 首頁貓咪說的話：每天第一次開會先打招呼（並記錄連續上線天數），再依狀態給提醒
 function catSpeechLine(key) {
   const data = petData;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   let prefix = "";
   if (data.lastPlayDate !== today) {
-    const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    const yesterday = localDay(new Date(Date.now() - 864e5));
     data.loginStreak = data.lastPlayDate === yesterday ? (data.loginStreak || 0) + 1 : 1;
     data.lastPlayDate = today;
     data.lastGreetDate = today;
@@ -1273,7 +1302,7 @@ export function showPetHome() {
           .map((k) => {
             const unlocked = isUnlocked(k),
               g = growthStage(petAffection(k));
-            return `<button class="pet-cat${k === key ? " active" : ""}${unlocked ? "" : " locked"}" ${unlocked ? `data-pet-select="${k}"` : "disabled"} aria-label="${unlocked ? petName(k) : "尚未解鎖"}">${petFaceHtml(k, "face")}${unlocked ? `<span class="pet-cat-stage">${g.icon}</span><span class="pet-cat-level">Lv.${petLevel(petAffection(k))}</span><span class="pet-cat-title" title="裝備稱號：${escapeHtml(primaryTitle(k))}">🏅 ${escapeHtml(primaryTitle(k))}</span><span class="pet-cat-name">${escapeHtml(petName(k))}</span>` : '<span class="pet-lock">🔒</span>'}</button>`;
+            return `<button class="pet-cat${k === key ? " active" : ""}${unlocked ? "" : " locked"}" ${unlocked ? `data-pet-select="${k}"` : "disabled"} aria-label="${unlocked ? escapeHtml(petName(k)) : "尚未解鎖"}">${petFaceHtml(k, "face")}${unlocked ? `<span class="pet-cat-stage">${g.icon}</span><span class="pet-cat-level">Lv.${petLevel(petAffection(k))}</span><span class="pet-cat-title" title="裝備稱號：${escapeHtml(primaryTitle(k))}">🏅 ${escapeHtml(primaryTitle(k))}</span><span class="pet-cat-name">${escapeHtml(petName(k))}</span>` : '<span class="pet-lock">🔒</span>'}</button>`;
           })
           .join("")
       : '<div class="collection-empty">目前沒有符合條件的貓咪</div>'
@@ -1633,6 +1662,7 @@ function onPetClick(e) {
   }
   const closePhoto = e.target.closest("#btnClosePhoto");
   if (closePhoto) {
+    hideSheet();
     showPetHome();
     return;
   }

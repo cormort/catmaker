@@ -182,21 +182,23 @@ function deltaHtml(delta) {
   return `<div class="quiz-rewards-row">${parts.map((x) => `<span class="quiz-reward-pill">${x}</span>`).join("")}</div>`;
 }
 function doneSlot(id, quiz) {
-  const before = raiseState(),
-    a = activityById(id),
+  const before = raiseState();
+  if (!before.pending) return showPetHome();
+  const a = activityById(id),
     slot = SLOTS[before.pending.idx];
   const { raise: r, delta } = applySlot(before, id, quiz);
   r.pending = { ...before.pending, idx: before.pending.idx + 1, log: [...before.pending.log, { id, delta }] };
   petData.coins = Math.max(0, petCoins() + delta.money);
   saveRaise(r);
   const photo = a?.trip ? tripPhoto(a.trip, activePetKey(), `${monthInfo(r.month).label}・${slot}`) : "";
-  const quizLine = quiz ? `<p class="unit-hint">答對 ${quiz.correct} / ${quiz.total} 題${r.stress >= STRESS_HIGH ? "（壓力太大，只學進一半）" : ""}</p>` : "";
+  const quizLine = quiz ? `<p class="unit-hint">答對 ${quiz.correct} / ${quiz.total} 題${before.stress >= STRESS_HIGH ? "（壓力太大，只學進一半）" : ""}</p>` : "";
   if (delta.money > 0) audio.playCoin?.();
   showSheet(`${slot}・${a?.icon || ""} ${a?.name || ""}`, `${photo}${quizLine}${deltaHtml(delta)}`, "繼續", nextSlot);
 }
 function doneExam({ correct, total, exam }) {
-  const r = raiseState(),
-    k = normalizeStory(petData.story).chapterIndex,
+  const r = raiseState();
+  if (!r.pending) return showPetHome();
+  const k = normalizeStory(petData.story).chapterIndex,
     pass = examPassed(correct, exam);
   r.examResults[k] = { correct, total, pass };
   r.stress = Math.min(100, r.stress + 8); // 考試很累
@@ -214,8 +216,9 @@ function doneExam({ correct, total, exam }) {
   }
 }
 function finishMonth() {
-  const r = raiseState(),
-    done = monthInfo(r.month),
+  const r = raiseState();
+  if (!r.pending) return showPetHome();
+  const done = monthInfo(r.month),
     total = { money: 0, stats: {} };
   for (const { delta } of r.pending.log)
     if (delta) {
@@ -253,8 +256,9 @@ function showEvent() {
 }
 function chooseEvent(i) {
   const before = raiseState(),
-    ev = eventById(before.event),
-    { raise: r, delta } = applyEventChoice(before, ev.id, i);
+    ev = eventById(before.event);
+  if (!ev || !ev.choices[i]) return showPetHome();
+  const { raise: r, delta } = applyEventChoice(before, ev.id, i);
   r.event = null;
   petData.coins = Math.max(0, petCoins() + delta.money);
   saveRaise(r);

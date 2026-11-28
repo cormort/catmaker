@@ -1,6 +1,6 @@
 // shop.js — 貓咪生活館（商品、裝修）與扭蛋機
 import { audio } from "../audio.js";
-import { activePetKey, addCoins, animatePet, earnedTitles, equipCostume, petCoins, petData, petQuickStatusBarHtml, petStatus, petSubnavHtml, savePetData, setPetView, showPetHome, updatePetStatus } from "./pet.js";
+import { activePetKey, addCoins, animatePet, petCoins, petData, petQuickStatusBarHtml, petStatus, petSubnavHtml, savePetData, setPetView, showPetHome, unlockTitle, updatePetStatus } from "./pet.js";
 import { $, escapeHtml, showSheet } from "./ui.js";
 const SHOP_ITEMS = [
   {
@@ -27,6 +27,7 @@ const SHOP_ITEMS = [
     effect: (key) => {
       const s = petStatus(key);
       s.fatigue = 0;
+      petData.mood[key] = 100;
       savePetData();
       animatePet("pet-wiggle", "貓薄荷太嗨了喵～！");
     },
@@ -157,6 +158,8 @@ export function shopPageHtml(key = activePetKey()) {
 export function buyShopItem(itemId) {
   const it = SHOP_ITEMS.find((x) => x.id === itemId);
   if (!it) return;
+  if (it.cat === "furniture" && petData.roomFurniture?.[it.furnitureKey]) return;
+  if (it.cat === "wallpaper" && petData.roomWallpaper === it.wallpaperKey) return;
   if (petCoins() < it.cost) {
     showSheet("金幣不足 🪙", `購買「${it.name}」需要 ${it.cost} 金幣喵！請先前往「學院」測驗排課賺取金幣！`, "前往學院", () => setPetView("academy"));
     return;
@@ -180,10 +183,6 @@ export function buyShopItem(itemId) {
 
   showPetHome();
 }
-window.buyShopItem = buyShopItem;
-window.pullGacha = pullGacha;
-window.showPetHome = showPetHome;
-window.equipCostume = equipCostume;
 
 // 學院測驗掉落的扭蛋券殘頁：集滿 SCRAPS_PER_TICKET 張可免費單抽一次
 export const SCRAPS_PER_TICKET = 5;
@@ -223,7 +222,9 @@ export function gachaPageHtml(key = activePetKey()) {
   `;
 }
 
+let isPullingGacha = false;
 export function pullGacha(count, useScraps = false) {
+  if (isPullingGacha) return;
   const cost = useScraps ? 0 : count === 1 ? 300 : 2700;
   if (useScraps) {
     if ((petData.ticketScraps || 0) < SCRAPS_PER_TICKET) return;
@@ -233,6 +234,8 @@ export function pullGacha(count, useScraps = false) {
     return;
   }
 
+  isPullingGacha = true;
+  document.querySelectorAll(".gacha-pull-btn").forEach((b) => { b.disabled = true; });
   addCoins(-cost);
   audio.playCoin?.();
   navigator.vibrate?.([30, 40, 50]);
@@ -285,8 +288,12 @@ export function pullGacha(count, useScraps = false) {
     } else if (item.type === "furniture") {
       petData.roomFurniture = petData.roomFurniture || {};
       petData.roomFurniture[item.id.replace("furniture_", "")] = true;
-    } else if (item.type === "title") {
-      earnedTitles(activePetKey());
+    } else if (item.type === "title" && item.title) {
+      unlockTitle(item.title);
+    } else if (item.type === "item") {
+      if (item.id === "bundle_tuna") petData.food.tuna = (petData.food.tuna || 0) + (item.count || 1);
+      else if (item.id === "bundle_catnip") petData.food.premium = (petData.food.premium || 0) + (item.count || 1);
+      else petData.food.fish = (petData.food.fish || 0) + (item.count || 1);
     } else if (item.type === "food") {
       petData.food[item.foodId] = (petData.food[item.foodId] || 0) + item.count;
     }
@@ -295,6 +302,7 @@ export function pullGacha(count, useScraps = false) {
   savePetData();
 
   setTimeout(() => {
+    isPullingGacha = false;
     if (machineWrap) machineWrap.classList.remove("cranking");
     showGachaResultModal(results);
   }, 850);
