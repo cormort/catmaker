@@ -1,7 +1,7 @@
 /* 貓咪夢工廠 Service Worker：App Shell + 離線可玩。
  * 同源資源採網路優先、離線退回快取。 */
 const PREFIX='catmaker'; // 跟同網域的 meowdoku 分開，免得互刪快取
-const SHELL=`${PREFIX}-shell-v65`;
+const SHELL=`${PREFIX}-shell-v66`;
 const APP_SHELL=[
   './',
   './index.html',
@@ -19,6 +19,11 @@ const APP_SHELL=[
   './js/trip.js',
   './js/story.js',
   './js/avatar.js',
+  './js/avatar3d.js',
+  './assets/models/hero_avatar.glb',
+  './vendor/three/three.module.min.js',
+  './vendor/three/addons/loaders/GLTFLoader.js',
+  './vendor/three/addons/utils/BufferGeometryUtils.js',
   './icons/avatar/base_g4.png',
   './icons/avatar/base_g5.png',
   './icons/avatar/base_g6.png',

@@ -183,11 +183,25 @@
 python3 tools/cut_cat_poses.py --source <生圖目錄>   # 加 --check 只報表不寫檔
 ```
 
+## 主角 2.5D 立體人偶繪圖機制（Blender + Three.js）
+
+主角（玩家女孩）保留原本 `icons/avatar/` 的 512×512 手繪原畫圖層，並透過 Blender 與本地離線版 Three.js 升級為具真實曲面起伏與前後視差的 2.5D 立體人偶：
+
+- **立體模型生成（`tools/build_avatar_3d.py` → `assets/models/hero_avatar.glb`）**：
+  - 使用 Blender 無頭模式建立 11 個 24×24 曲面浮雕網格，區分為 `BodyPivot`（後背包、身體、鞋子、褲裙、上衣、背帶）與依各年級脖子高度對位的 `HeadPivot`（後髮、頭臉、前髮、帽子、配件）。
+  - 重建模型指令：
+    ```bash
+    /Applications/Blender.app/Contents/MacOS/blender --background --python tools/build_avatar_3d.py
+    ```
+- **即時合成與動態演出（`js/avatar3d.js` + `vendor/three/`）**：
+  - 透過 `index.html` 的 `<script type="importmap">` 載入離線 Three.js ESM（已列入 `sw.js` 快取），直接沿用 `js/avatar.js` 的 `avatarLayers()`、`SKIN_FILTER`、`headClip`、`HEAD_FIT` 與 `multiply` 疊色，將原畫圖層貼合到對應 3D 曲面。
+  - 以嚴格由後到前 `renderOrder`（1～11）搭配 `depthWrite: false`／`depthTest: false` 防止帽子與頭髮穿透，並提供呼吸起伏、點頭歪頭、後髮與裙擺跟隨搖擺、換裝跳躍反應、換裝面板 3D 拖曳轉動與客廳拍立得拍照擷取（`js/room.js`）；WebGL 載入前或不可用時自動保留原 2D 圖層作為後備。
+
 ## 開發與測試
 
 ```bash
-# 題庫、劇情、角色換裝的驗證
-node tests/quiz.test.mjs && node tests/story.test.mjs && node tests/avatar.test.mjs
+# 題庫、劇情、角色換裝與 3D 立體人偶驗證
+node tests/quiz.test.mjs && node tests/story.test.mjs && node tests/avatar.test.mjs && node tests/avatar3d.test.mjs
 
 # 學院題庫格式驗證（所有 quizzes/*.json）
 node tests/quiz.test.mjs
@@ -211,12 +225,18 @@ js/academy.js           # 學院測驗、能力象限、日常照護
 js/life.js              # 電子雞生活：需求隨時間變化、生病與看醫生、自主行為、隨機事件
 js/shop.js              # 商店與扭蛋
 js/quiz.js              # 題庫格式定義、驗證、抽題、結算（純函式）
+js/story.js              # 主線劇情與事件
+js/avatar.js             # 主角換裝資料與 2D 圖層定義
+js/avatar3d.js           # Blender + Three.js 2.5D 立體人偶渲染器
+assets/models/           # Blender 匯出之 3D 角色模型（hero_avatar.glb）
+vendor/three/            # 離線版 Three.js ESM 與 GLTFLoader
 quizzes/                # 學科題庫 JSON（index.json 列出要載入的檔案）
 icons/                  # 圖示、貓臉 sprite、客廳素材（含 4 品種 × 14 姿勢立繪）
+tools/build_avatar_3d.py # Blender 無頭腳本：生成 2.5D 立體人偶 GLB
 tools/cut_cat_poses.py  # AI 生圖（Nano Banana Pro）→ 去背／裁切／縮放成遊戲素材
 sw.js                   # Service Worker（離線快取）
 manifest.webmanifest    # PWA
-tests/                  # quiz／story／avatar 測試
+tests/                  # quiz／story／avatar／avatar3d 測試
 ```
 
 ## 部署

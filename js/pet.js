@@ -3,6 +3,7 @@ import { audio } from "../audio.js";
 import { academyPageHtml, clearMistakeBook, handleDailyCare, handleQuizAnswer, openMistakeExport, openMistakeImport, setQuizPublisher, setQuizTerm, startMistakeSession, startQuizSession, statsPageHtml } from "./academy.js";
 import { DIRT_LABEL, STORY, STUDY_BUFF_MINUTES, STUDY_BUFF_RATE, TALK_CHOICES, applyEvent, currentChapter, dirtLevel, newStoryState, normalizeStory, reminderLine, storyFinished, talkLines, taskProgress, timeGreeting } from "./story.js";
 import { AVATAR_PARTS, avatarLabel, defaultAvatar, normalizeAvatar, randomAvatar, renderAvatar, stageLabel } from "./avatar.js";
+import { mountAvatars3D, resetAvatar3DRotation, triggerAvatar3DReaction, updateAvatar3D } from "./avatar3d.js";
 import { bindRoomStageInteractions, captureRoomPhoto, getRoomCatSprite, renderRoomLitter, roomCatPose, roomLitterClumps, roomToolMode, scoopLitterClump, setRoomCatPose, setRoomToolMode, spawnRoomHeart, triggerWandPlay } from "./room.js";
 import { buyShopItem, gachaPageHtml, pullGacha, setShopTab, shopPageHtml } from "./shop.js";
 import { handleLifeEvent, sickInfo } from "./life.js";
@@ -1190,10 +1191,8 @@ function setAvatarPart(part, id) {
   savePetData();
   return petData.avatar;
 }
-export function openAvatarSheet() {
-  const a = avatarState();
-  const cat = avatarCat;
-  const items = AVATAR_PARTS[cat]
+function avatarItemsHtml(a, cat) {
+  return AVATAR_PARTS[cat]
     .map(
       (o) =>
         `<button class="avatar-item${a[cat] === o.id ? " active" : ""}" data-avatar-pick="${cat}:${o.id}">${
@@ -1201,7 +1200,9 @@ export function openAvatarSheet() {
         }${escapeHtml(o.name)}</button>`,
     )
     .join("");
-  const tabs = [
+}
+function avatarTabsHtml(cat) {
+  return [
     ["hair", "髮型"],
     ["hairColor", "髮色"],
     ["skin", "膚色"],
@@ -1213,19 +1214,51 @@ export function openAvatarSheet() {
   ]
     .map(([k, label]) => `<button class="avatar-tab${k === cat ? " active" : ""}" data-avatar-cat="${k}">${label}</button>`)
     .join("");
+}
+function refreshOpenAvatarSheet({ react = true } = {}) {
+  const body = $("overlayBody");
+  const sheetAv = body?.querySelector(".avatar-wrap .avatar-png");
+  if (!sheetAv) return false;
+  const a = avatarState();
+  const grade = avatarGrade();
+  if (!updateAvatar3D(sheetAv, a, grade, { react })) return false;
+  const tabsEl = body.querySelector(".avatar-tabs");
+  if (tabsEl) tabsEl.innerHTML = avatarTabsHtml(avatarCat);
+  const itemsEl = body.querySelector(".avatar-items");
+  if (itemsEl) itemsEl.innerHTML = avatarItemsHtml(a, avatarCat);
+  const labelEl = body.querySelector("#avatarCurrentLabel");
+  if (labelEl) labelEl.textContent = `目前造型：${avatarLabel(a)}`;
+  return true;
+}
+export function openAvatarSheet() {
+  const a = avatarState();
+  const cat = avatarCat;
+  const grade = avatarGrade();
   showSheet(
     "🧍 我的角色",
-    `<div class="avatar-wrap">${renderAvatar(a, { size: 168, grade: avatarGrade() })}</div>
-     <p class="unit-hint">🧒 身體：${stageLabel(avatarGrade())}（隨主線年級長大）</p>
-     <div class="avatar-tabs">${tabs}</div>
-     <div class="avatar-items">${items}</div>
+    `<div class="avatar-wrap">${renderAvatar(a, { size: 220, grade, interactive: true })}</div>
+     <div class="avatar-3d-bar">
+       <span class="avatar-3d-hint">✨ 拖曳角色可 3D 轉動欣賞立體層次</span>
+       <div class="avatar-3d-btns">
+         <button class="academy-action-btn" data-avatar-wave="1">👋 揮手</button>
+         <button class="academy-action-btn" data-avatar-reset-rot="1">🧭 回正</button>
+       </div>
+     </div>
+     <p class="unit-hint">🧒 身體：${stageLabel(grade)}（隨主線年級長大）</p>
+     <div class="avatar-tabs">${avatarTabsHtml(cat)}</div>
+     <div class="avatar-items">${avatarItemsHtml(a, cat)}</div>
      <div class="avatar-actions">
        <button class="academy-action-btn" data-avatar-random="1">🎲 隨機</button>
        <button class="academy-action-btn" data-avatar-reset="1">↩️ 回復預設</button>
      </div>
-     <p class="unit-hint">目前造型：${escapeHtml(avatarLabel(a))}</p>`,
+     <p class="unit-hint" id="avatarCurrentLabel">目前造型：${escapeHtml(avatarLabel(a))}</p>`,
     "完成",
+    () => {
+      const roomAv = document.querySelector("#roomHeroWrap .avatar-png");
+      if (roomAv) updateAvatar3D(roomAv, avatarState(), avatarGrade(), { react: true });
+    },
   );
+  mountAvatars3D($("overlayBody"));
 }
 
 export function showPetHome() {
@@ -1318,6 +1351,7 @@ export function showPetHome() {
 }
 function renderPetView(html) {
   $("petView").innerHTML = html;
+  mountAvatars3D($("petView"));
 }
 export function animatePet(cls, text) {
   // cls 可以是 "pose:<key>"，直接指定客廳立繪姿勢（例如 pose:eat）
@@ -1555,28 +1589,40 @@ function onPetClick(e) {
   const avatarCatBtn = e.target.closest("[data-avatar-cat]");
   if (avatarCatBtn) {
     avatarCat = avatarCatBtn.dataset.avatarCat;
-    openAvatarSheet();
+    if (!refreshOpenAvatarSheet({ react: false })) openAvatarSheet();
     return;
   }
   const avatarPick = e.target.closest("[data-avatar-pick]");
   if (avatarPick) {
     const [part, id] = String(avatarPick.dataset.avatarPick).split(":");
     setAvatarPart(part, id);
-    openAvatarSheet();
+    if (!refreshOpenAvatarSheet({ react: true })) openAvatarSheet();
     return;
   }
   const avatarRandom = e.target.closest("[data-avatar-random]");
   if (avatarRandom) {
     petData.avatar = randomAvatar();
     savePetData();
-    openAvatarSheet();
+    if (!refreshOpenAvatarSheet({ react: true })) openAvatarSheet();
     return;
   }
   const avatarReset = e.target.closest("[data-avatar-reset]");
   if (avatarReset) {
     petData.avatar = defaultAvatar();
     savePetData();
-    openAvatarSheet();
+    if (!refreshOpenAvatarSheet({ react: true })) openAvatarSheet();
+    return;
+  }
+  const avatarWave = e.target.closest("[data-avatar-wave]");
+  if (avatarWave) {
+    const sheetAv = $("overlayBody")?.querySelector(".avatar-wrap .avatar-png");
+    if (sheetAv) triggerAvatar3DReaction(sheetAv);
+    return;
+  }
+  const avatarResetRot = e.target.closest("[data-avatar-reset-rot]");
+  if (avatarResetRot) {
+    const sheetAv = $("overlayBody")?.querySelector(".avatar-wrap .avatar-png");
+    if (sheetAv) resetAvatar3DRotation(sheetAv);
     return;
   }
   const mistakesExport = e.target.closest("[data-mistake-export]");

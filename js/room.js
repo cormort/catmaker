@@ -1,5 +1,6 @@
 // room.js — 客廳互動：貓咪立繪與姿態、逗貓棒、貓砂盆、拍照留念
 import { audio } from "../audio.js";
+import { captureAvatar3DCanvas } from "./avatar3d.js";
 import { activePetKey, addEventProgress, checkGrowthUpgrade, growthStage, interactPet, petAffection, petData, petLevel, petMoodValue, petName, primaryTitle, savePetData, selectedCostume, showPetHome, updatePetHeroStats } from "./pet.js";
 import { $, showSheet } from "./ui.js";
 const ROOM_CAT_BREEDS = {
@@ -463,7 +464,16 @@ export function captureRoomPhoto() {
     const avH = 340;
     const avX = fx + 90;
     const avY = fy + fh - avH - 45;
-    const offSize = 512;
+    const canvas3d = captureAvatar3DCanvas(heroBox);
+    if (canvas3d) {
+      ctx.save();
+      ctx.shadowColor = "rgba(45, 25, 10, 0.2)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 8;
+      ctx.drawImage(canvas3d, avX, avY, avW, avH);
+      ctx.restore();
+    } else {
+      const offSize = 512;
     const offCanvas = document.createElement("canvas");
     offCanvas.width = offSize;
     offCanvas.height = offSize;
@@ -528,12 +538,13 @@ export function captureRoomPhoto() {
       offCtx.restore();
     }
 
-    ctx.save();
-    ctx.shadowColor = "rgba(45, 25, 10, 0.2)";
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 8;
-    ctx.drawImage(offCanvas, avX, avY, avW, avH);
-    ctx.restore();
+      ctx.save();
+      ctx.shadowColor = "rgba(45, 25, 10, 0.2)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 8;
+      ctx.drawImage(offCanvas, avX, avY, avW, avH);
+      ctx.restore();
+    }
   }
 
   // Companion Cat (Center-Right)

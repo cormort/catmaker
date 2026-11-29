@@ -234,7 +234,7 @@ export function avatarLayers(input, gradeOrTerm = 4) {
   return out;
 }
 
-export function renderAvatar(input, { size = 150, grade = 4 } = {}) {
+export function renderAvatar(input, { size = 150, grade = 4, interactive = false } = {}) {
   const a = normalizeAvatar(input);
   const stage = avatarStage(grade);
   const layers = avatarLayers(a, grade)
@@ -253,7 +253,9 @@ export function renderAvatar(input, { size = 150, grade = 4 } = {}) {
       return `<span class="av-layer"${tf}>${img}${tint}</span>`;
     })
     .join("");
-  return `<div class="avatar-png" style="--av-w:${size}px" data-stage="${stage}" role="img" aria-label="我的角色（${stageLabel(grade)}）：${avatarLabel(a)}">${layers}</div>`;
+  const cfgAttr = JSON.stringify(a).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  const intAttr = interactive ? ' data-avatar-interactive="1"' : "";
+  return `<div class="avatar-png" style="--av-w:${size}px" data-stage="${stage}" data-avatar-3d="1" data-avatar-grade="${grade}" data-avatar-size="${size}" data-avatar-config="${cfgAttr}"${intAttr} role="img" aria-label="我的角色（${stageLabel(grade)}）：${avatarLabel(a)}">${layers}</div>`;
 }
 
 // 造型的完整描述（給 UI 顯示目前穿什麼）
